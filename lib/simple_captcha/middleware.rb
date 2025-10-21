@@ -1,4 +1,6 @@
 # encoding: utf-8
+require 'fileutils'
+require 'tmpdir'
 module SimpleCaptcha
   class Middleware
     include SimpleCaptcha::ImageHelpers
@@ -60,7 +62,9 @@ module SimpleCaptcha
           #body = generate_simple_captcha_image(code)
           #headers['Content-Type'] = 'image/jpeg'
 
-          send_data(generate_simple_captcha_image(code), :type => 'image/jpeg', :disposition => 'inline', :filename =>  'simple_captcha.jpg')
+          image_data = generate_simple_captcha_image(code)
+          store_captcha_image(image_data, code)
+          send_data(image_data, :type => 'image/jpeg', :disposition => 'inline', :filename =>  'simple_captcha.jpg')
         else
           [status, headers, body]
         end
@@ -108,6 +112,22 @@ module SimpleCaptcha
 
         headers = {'Content-Type' => 'text/javascript; charset=utf-8', "Content-Disposition" => "inline; filename='captcha.js'", "Content-Length" => body.length.to_s}.merge(SimpleCaptcha.extra_response_headers)
         [status, headers, [body]]
+      end
+
+      def store_captcha_image(image_data, code)
+        tmp_base_path = nil
+        if defined?(Rails) && Rails.respond_to?(:root) && Rails.root
+          tmp_base_path = Rails.root.join('tmp').to_s
+        else
+          tmp_base_path = File.join(Dir.tmpdir, 'simple_captcha')
+        end
+
+        file_path = File.join(tmp_base_path, "#{code}.jpg")
+        FileUtils.mkdir_p(File.dirname(file_path))
+        File.open(file_path, 'wb') { |file| file.write(image_data) }
+        Rails.logger.info "SimpleCaptcha: stored captcha image in tmp - #{file_path}"
+      rescue => e
+        warn "SimpleCaptcha: failed to store captcha image in tmp - #{e.message}"
       end
   end
 end
